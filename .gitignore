@@ -1,0 +1,5 @@
+# Local secret values never belong in a repository.
+values-secret.yaml
+/values-secret*.yaml
+*.kubeconfig
+.DS_Store

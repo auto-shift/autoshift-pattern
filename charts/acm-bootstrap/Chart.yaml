@@ -1,0 +1,7 @@
+apiVersion: v2
+name: acm-bootstrap
+description: >-
+  First install of Red Hat Advanced Cluster Management, created once and never updated. AutoShift's
+  advanced-cluster-management policy owns ACM from then on.
+type: application
+version: 0.1.1

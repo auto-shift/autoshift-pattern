@@ -1,0 +1,149 @@
+---
+# The clustergroup deploys AutoShift's own charts, at one release, from this repository's values files.
+# AutoShift does everything else, so nothing else belongs here.
+clusterGroup:
+  name: hub
+  isHubCluster: true
+  namespaces: []
+  argoProjects:
+    - hub
+  applications:
+    # First install of ACM, created once from the hub clusterset's acm-* labels below. AutoShift's ACM
+    # policy owns it from then on, so Argo CD ignores the spec of everything this creates.
+    acm-bootstrap:
+      name: acm-bootstrap
+      namespace: open-cluster-management
+      argoProject: hub
+      path: charts/acm-bootstrap
+      ignoreDifferences:
+        - group: operators.coreos.com
+          kind: OperatorGroup
+          jsonPointers:
+            - /spec
+        - group: operators.coreos.com
+          kind: Subscription
+          jsonPointers:
+            - /spec
+        - group: operator.open-cluster-management.io
+          kind: MultiClusterHub
+          jsonPointers:
+            - /spec
+      syncPolicy:
+        automated:
+          selfHeal: true
+        syncOptions:
+          - RespectIgnoreDifferences=true
+        retry: &retry
+          limit: -1
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+
+    # The three AutoShift policy charts that create infra-gitops, AutoShift's own Argo CD with the
+    # PolicyGenerator CMP. They are delivered here because infra-gitops cannot exist before them; the
+    # autoshift application excludes them (excludePolicies in values-global.yaml), so each has one owner.
+    # Their values are this repository's values files, exactly as the autoshift chart would pass them.
+    autoshift-policy-foundation: &policy
+      name: autoshift-policy-foundation
+      namespace: policies-autoshift
+      argoProject: hub
+      repoURL: oci://quay.io/autoshift/policies/policy-foundation
+      path: .
+      # The AutoShift release, shared by every application here.
+      chartVersion: &autoshiftVersion "0.1.1"
+      overrides:
+        # What the autoshift chart passes every policy chart: policies-<release name>, and the
+        # versioned-clusterset suffix ("" unless versionedClusterSets is set).
+        - name: policy_namespace
+          value: policies-autoshift
+        - name: clusterSetSuffix
+          value: ""
+          forceString: true
+      ignoreDifferences:
+        - group: apps
+          kind: Project
+          jsonPointers:
+            - /metadata/annotations
+            - /metadata/labels
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - RespectIgnoreDifferences=true
+          - CreateNamespace=true
+        retry: *retry
+    autoshift-cluster-config-maps:
+      <<: *policy
+      name: autoshift-cluster-config-maps
+      repoURL: oci://quay.io/autoshift/policies/cluster-config-maps
+    autoshift-openshift-gitops:
+      <<: *policy
+      name: autoshift-openshift-gitops
+      repoURL: oci://quay.io/autoshift/policies/openshift-gitops
+
+    # AutoShift's top-level chart, as the AutoShift quickstart deploys it. Its ApplicationSet lands in
+    # gitopsNamespace, where infra-gitops runs every other policy.
+    autoshift:
+      # Also the Helm release name: the policy namespace is policies-autoshift, and AutoShift rejects
+      # release names longer than 11 characters.
+      name: autoshift
+      namespace: openshift-gitops
+      argoProject: hub
+      repoURL: oci://quay.io/autoshift/autoshift
+      path: .
+      chartVersion: *autoshiftVersion
+      overrides:
+        - name: autoshiftOciVersion
+          value: '{{ $.Values.clusterGroup.applications.autoshift.chartVersion }}'
+      syncPolicy:
+        automated:
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+        retry: *retry
+
+# AutoShift clusterset profiles for this site. Same format as autoshift/values/clustersets/*.yaml in
+# AutoShift; the full label catalog is clustersets/_example.yaml there. Labels are never put on a
+# ManagedCluster by hand: AutoShift's cluster-labels policy stamps these at runtime.
+
+hubClusterSets:
+  hub:
+    config:
+      gitops:
+        # Must equal policyGenerator in values-global.yaml. The autoshift chart stamps it here itself,
+        # but the openshift-gitops and cluster-config-maps charts above read these values directly.
+        policyGenerator: false
+    labels:
+      openshift-version: '4.22.8'
+
+      # The hub joins this clusterset with one command after the install; see the README.
+      self-managed: 'true'
+
+      ### OpenShift GitOps
+      # The Validated Patterns operator owns the hub's GitOps operator Subscription (main.gitops in
+      # values-global.yaml) and rewrites it on any drift, so AutoShift's OperatorPolicy stays off it.
+      # AutoShift still owns infra-gitops, its own Argo CD, on the hub.
+      gitops: 'false'
+
+      ### Red Hat Advanced Cluster Management
+      # acm-bootstrap installs ACM once from these; AutoShift's ACM policy owns it from then on,
+      # including upgrades.
+      acm-subscription-name: advanced-cluster-management
+      acm-channel: release-2.17
+      acm-source: redhat-operators
+      acm-source-namespace: openshift-marketplace
+      acm-search-storage: 'true'
+
+managedClusterSets:
+  managed:
+    labels:
+      openshift-version: '4.22.8'
+
+      ### OpenShift GitOps: AutoShift installs and upgrades it on every managed cluster.
+      gitops: 'true'
+      gitops-subscription-name: openshift-gitops-operator
+      gitops-channel: gitops-1.21
+      gitops-source: redhat-operators
+      gitops-source-namespace: openshift-marketplace

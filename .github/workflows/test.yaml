@@ -1,0 +1,26 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Same Helm as AutoShift's CI (versions.yaml there). yq is preinstalled on the runner.
+      - name: Install Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: v3.19.4
+
+      - name: Render tests
+        run: scripts/test.sh

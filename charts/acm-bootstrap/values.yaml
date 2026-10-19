@@ -1,0 +1,4 @@
+# Everything comes from the pattern's values-global.yaml and values-hub.yaml: the self-managed hub
+# clusterset's acm-* labels, the same labels AutoShift's ACM OperatorPolicy reads, so ACM is first
+# installed exactly as AutoShift will then hold it.
+hubClusterSets: {}

@@ -1,0 +1,30 @@
+# Git mode, as the comments in values-global.yaml describe: AutoShift's settings, and the four AutoShift
+# applications pointed at autoshiftv2. null deletes the OCI keys from values-global.yaml.
+autoshiftOciRepo: null
+autoshiftGitRepo: https://github.com/auto-shift/autoshiftv2.git
+autoshiftGitBranchTag: v0.1.1
+policyGenerator: true
+hubClusterSets:
+  hub:
+    config:
+      gitops:
+        policyGenerator: true
+clusterGroup:
+  applications:
+    autoshift-policy-foundation:
+      repoURL: https://github.com/auto-shift/autoshiftv2.git
+      path: policies/stable/policy-foundation
+      chartVersion: v0.1.1
+    autoshift-cluster-config-maps:
+      repoURL: https://github.com/auto-shift/autoshiftv2.git
+      path: policies/stable/cluster-config-maps
+      chartVersion: v0.1.1
+    autoshift-openshift-gitops:
+      repoURL: https://github.com/auto-shift/autoshiftv2.git
+      path: policies/stable/openshift-gitops
+      chartVersion: v0.1.1
+    autoshift:
+      repoURL: https://github.com/auto-shift/autoshiftv2.git
+      path: autoshift
+      chartVersion: v0.1.1
+      overrides: []

@@ -1,0 +1,68 @@
+---
+# Read by the Validated Patterns installer, the clustergroup chart and AutoShift. clustergroup passes
+# this file and values-hub.yaml to the autoshift application as its values files.
+
+global:
+  # Name of the Pattern resource the installer creates.
+  pattern: autoshift
+
+  # One cluster-wide Argo CD, vp-gitops, which runs AutoShift. clustergroup defaults this to false,
+  # which would create a second, pattern-owned Argo CD.
+  singleArgoCD: true
+
+  # AutoShift carries no pattern secrets. Policies that need credentials reference Secrets created
+  # out of band through configSecretRef, so the Vault and External Secrets loader stays off.
+  secretLoader:
+    disabled: true
+
+main:
+  clusterGroupName: hub
+
+  # The hub's OpenShift GitOps install, which the Validated Patterns operator owns: it installs GitOps
+  # before anything else runs and rewrites the Subscription on any drift, so AutoShift stays off it on
+  # the hub (gitops: 'false' in values-hub.yaml). The installer writes these into the operator's
+  # patterns-operator-config; change them and re-run make install. AutoShift's gitops-* labels drive
+  # GitOps on every managed cluster.
+  gitops:
+    channel: gitops-1.21
+    operatorSource: redhat-operators
+
+  multiSourceConfig:
+    enabled: true
+    clusterGroupChartVersion: "0.9.*"
+
+# ---------------------------------------------------------------------------------------------------
+# AutoShift global settings: autoshift/values/global.yaml in AutoShift. The AutoShift release is the
+# chartVersion anchor in values-hub.yaml.
+# ---------------------------------------------------------------------------------------------------
+
+autoshift:
+  # true renders every policy as inform, so a first sync can be read as a diff. Also set prune and
+  # selfHeal false on the three policy applications in values-hub.yaml, as AutoShift does.
+  dryRun: false
+  # Explicit, not defaulted: the autoshift chart passes watch to every policy chart, and the three
+  # policy charts in values-hub.yaml read this directly, where the chart default would be 10m/30s.
+  evaluationInterval:
+    compliant: watch
+    noncompliant: watch
+
+# Namespace of infra-gitops, AutoShift's own Argo CD, which runs AutoShift's ApplicationSet.
+gitopsNamespace: openshift-gitops
+
+# Delivered by the clustergroup in values-hub.yaml, to create infra-gitops; AutoShift must not render
+# them too. Add any policies you want to exclude after these three.
+excludePolicies:
+  - policy-foundation
+  - cluster-config-maps
+  - openshift-gitops
+
+# OCI mode: prerendered policy charts from a published AutoShift release.
+autoshiftOciRepo: oci://quay.io/autoshift/policies
+policyGenerator: false
+
+# Git mode renders PolicyGenerator directories through the CMP on infra-gitops. To use it: delete the
+# two lines above, set these, set hubClusterSets.hub.config.gitops.policyGenerator: true in
+# values-hub.yaml, and point the four AutoShift applications there at autoshiftv2 (see the README).
+# autoshiftGitRepo: https://github.com/auto-shift/autoshiftv2.git
+# autoshiftGitBranchTag: main
+# policyGenerator: true

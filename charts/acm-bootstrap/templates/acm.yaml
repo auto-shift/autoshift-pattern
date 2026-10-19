@@ -1,0 +1,77 @@
+{{- $hubs := list }}
+{{- range $name, $cs := (.Values.hubClusterSets | default dict) }}
+{{- if eq (toString (index ($cs.labels | default dict) "self-managed")) "true" }}
+{{- $hubs = append $hubs $cs }}
+{{- end }}
+{{- end }}
+{{- if ne (len $hubs) 1 }}
+{{- fail (printf "exactly one hubClusterSets entry must set self-managed: 'true'; found %d" (len $hubs)) }}
+{{- end }}
+{{- $labels := (first $hubs).labels }}
+{{- $channel := index $labels "acm-channel" | default "" }}
+{{- if not $channel }}
+{{- fail "the self-managed hub clusterset has no acm-channel label; ACM is first installed from it" }}
+{{- end }}
+{{- /* Same source rule as AutoShift's ACM OperatorPolicy, so the install it adopts already matches. */}}
+{{- $source := index $labels "acm-source" | default "redhat-operators" }}
+{{- if eq (toString (index $labels "disconnected-mirror" | default "false")) "true" }}
+{{- $source = printf "%s-%s" $source (index $labels "mirror-catalog-suffix" | default "mirror") }}
+{{- end }}
+{{- /*
+Every object is created once. The application ignores their spec, and RespectIgnoreDifferences applies
+that at sync time too, so AutoShift's ACM policy can change channel, version and MultiClusterHub
+settings without Argo CD writing them back. Delete=false keeps ACM if this application is removed.
+Plain resources, not Helm hooks: under Argo CD a hook is deleted and recreated on every sync, which for
+the MultiClusterHub would take ACM down.
+*/}}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: open-cluster-management
+  annotations:
+    openshift.io/node-selector: ""
+    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-options: Delete=false
+  labels:
+    openshift.io/cluster-monitoring: "true"
+---
+# Named after the namespace, the name AutoShift's operator-install component falls back to, so its
+# OperatorPolicy adopts this group instead of creating a second one.
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: open-cluster-management
+  namespace: open-cluster-management
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: Delete=false
+spec:
+  targetNamespaces:
+    - open-cluster-management
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: {{ index $labels "acm-subscription-name" | default "advanced-cluster-management" }}
+  namespace: open-cluster-management
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-options: Delete=false
+spec:
+  name: {{ index $labels "acm-subscription-name" | default "advanced-cluster-management" }}
+  channel: {{ $channel }}
+  source: {{ $source }}
+  sourceNamespace: {{ index $labels "acm-source-namespace" | default "openshift-marketplace" }}
+  installPlanApproval: Automatic
+---
+# Empty spec: AutoShift's MultiClusterHub policy sets availabilityConfig, self-management and overrides.
+# The CRD only exists once the operator is installed, so early syncs skip the dry run and retry.
+apiVersion: operator.open-cluster-management.io/v1
+kind: MultiClusterHub
+metadata:
+  name: multiclusterhub
+  namespace: open-cluster-management
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Delete=false
+spec: {}

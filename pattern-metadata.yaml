@@ -1,0 +1,26 @@
+# Source of truth for the Validated Patterns documentation and QE tooling.
+metadata_version: "1.0"
+name: autoshift
+display_name: AutoShift
+description: >-
+  Day 2 configuration of OpenShift clusters at scale. Red Hat Advanced Cluster Management distributes
+  AutoShift's policies from a hub to every managed cluster.
+pattern_version: "0.1"
+repo_url: https://github.com/auto-shift/autoshift-pattern
+issues_url: https://github.com/auto-shift/autoshift-pattern/issues
+# New: not yet through the Validated Patterns CI tiers.
+tier: sandbox
+requirements:
+  hub:
+    compute:
+      platform:
+        aws:
+          replicas: 3
+          type: m5.2xlarge
+    controlPlane:
+      platform:
+        aws:
+          replicas: 3
+          type: m5.xlarge
+extra_features:
+  spoke_support: true
